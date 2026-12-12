@@ -1,8 +1,6 @@
-import time
+import json
 import streamlit as st
-from google import genai
-from google.genai import types
-from google.genai.errors import ServerError
+from openai import OpenAI
 
 def calculate_chaldean_number(name: str) -> dict:
     """Calculates the compound and single-digit Chaldean numerology number for a given name."""
@@ -31,43 +29,68 @@ def calculate_chaldean_number(name: str) -> dict:
     }
 
 def generate_verified_names(category: str, keywords: str, context: str, target_number: int, country: str = "Global") -> str:
-    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+    client = OpenAI(
+        base_url="https://openrouter.ai",
+        api_key=st.secrets["OPENROUTER_API_KEY"],
+    )
     
     prompt = f"""
-    You are an expert naming consultant and Chaldean numerologist.
-    Task: Generate 8 creative, high-quality {category} suggestions.
+    You are an expert naming consultant. Generate 45 diverse, creative, high-quality {category} ideas.
     - Keywords: {keywords}
     - Context: {context}
     - Country/Origin: {country}
-    - Target Chaldean Single-Digit Number: {target_number}
 
-    CRITICAL INSTRUCTIONS:
-    1. Brainstorm a list of 15-20 candidate names fitting the keywords, context, and country.
-    2. You MUST call the `calculate_chaldean_number` tool on every single candidate name to verify its exact number.
-    3. Discard any name whose `single_digit` does NOT equal {target_number}.
-    4. If fewer than 8 names match, brainstorm more candidates and test them with the tool until you have 8 verified matches.
-    5. Present the final 8 verified names in a clean table showing: Name, Compound Number, Single Digit ({target_number}), and Meaning/Fit.
+    Return ONLY valid JSON with a single key "candidates" containing a list of objects.
+    Each object must have:
+    - "name": the proposed name (letters and spaces only)
+    - "meaning": a short 1-sentence explanation of why it fits the keywords and context
     """
     
-    # Try primary model first, then fallback models if one is overloaded
-    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3-flash"]
+    # Primary free model + automatic OpenRouter free router fallback
+    models_to_try = [
+        "meta-llama/llama-3.3-70b-instruct:free",
+        "openrouter/free"
+    ]
     
+    last_error = ""
     for model_name in models_to_try:
-        for attempt in range(2):
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        tools=[calculate_chaldean_number],
-                        temperature=0.7,
-                    )
-                )
-                return response.text
-            except ServerError:
-                time.sleep(2)  # Wait 2 seconds before retrying
-                continue
-            except Exception:
-                break  # Move to next model if model name is unsupported
+        try:
+            completion = client.chat.completions.create(
+                model=model_name,
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.8,
+            )
+            
+            raw_text = completion.choices[0].message.content.strip()
+            # Clean markdown code fences if the model wraps the JSON
+            if raw_text.startswith("```"):
+                raw_text = raw_text.strip("`").removeprefix("json").strip()
                 
-    return "⚠️ Google's AI servers are currently experiencing heavy traffic. Please click the button again in a few seconds."
+            data = json.loads(raw_text)
+            candidates = data.get("candidates", [])
+            
+            verified = []
+            for item in candidates:
+                name = item.get("name", "").strip()
+                meaning = item.get("meaning", "").strip()
+                if not name:
+                    continue
+                calc = calculate_chaldean_number(name)
+                if calc["single_digit"] == target_number:
+                    verified.append((name, calc["compound_number"], calc["single_digit"], meaning))
+                    
+            if not verified:
+                return f"No exact matches for Chaldean **{target_number}** appeared in this batch. Click Generate again to sample 45 fresh names!"
+                
+            table = "| Name | Compound Number | Single Digit | Meaning / Fit |\n"
+            table += "| :--- | :---: | :---: | :--- |\n"
+            for name, comp, single, meaning in verified[:10]:
+                table += f"| **{name}** | {comp} | **{single}** | {meaning} |\n"
+                
+            return table
+            
+        except Exception as e:
+            last_error = f"{model_name}: {e}"
+            continue
+            
+    return f"⚠️ Error generating names: `{last_error}`"
