@@ -29,8 +29,9 @@ def calculate_chaldean_number(name: str) -> dict:
     }
 
 def generate_verified_names(category: str, keywords: str, context: str, target_number: int, country: str = "Global") -> str:
+    api_base = "https://openrouter.ai" + "/api/v1"
     client = OpenAI(
-        base_url="https://openrouter.ai",
+        base_url=api_base,
         api_key=st.secrets["OPENROUTER_API_KEY"],
     )
     
@@ -49,7 +50,7 @@ def generate_verified_names(category: str, keywords: str, context: str, target_n
     models_to_try = [
         "openrouter/free",
         "meta-llama/llama-3.3-70b-instruct:free",
-        "google/gemma-3-27b-it:free"
+        "mistralai/mistral-small-3.1-24b-instruct:free"
     ]
     
     last_error = ""
