@@ -46,10 +46,10 @@ def generate_verified_names(category: str, keywords: str, context: str, target_n
     - "meaning": a short 1-sentence explanation of why it fits the keywords and context
     """
     
-    # Primary free model + automatic OpenRouter free router fallback
     models_to_try = [
+        "openrouter/free",
         "meta-llama/llama-3.3-70b-instruct:free",
-        "openrouter/free"
+        "google/gemma-3-27b-it:free"
     ]
     
     last_error = ""
@@ -62,7 +62,6 @@ def generate_verified_names(category: str, keywords: str, context: str, target_n
             )
             
             raw_text = completion.choices[0].message.content.strip()
-            # Clean markdown code fences if the model wraps the JSON
             if raw_text.startswith("```"):
                 raw_text = raw_text.strip("`").removeprefix("json").strip()
                 
