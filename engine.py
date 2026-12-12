@@ -1,6 +1,8 @@
+import time
 import streamlit as st
 from google import genai
 from google.genai import types
+from google.genai.errors import ServerError
 
 def calculate_chaldean_number(name: str) -> dict:
     """Calculates the compound and single-digit Chaldean numerology number for a given name."""
@@ -47,12 +49,25 @@ def generate_verified_names(category: str, keywords: str, context: str, target_n
     5. Present the final 8 verified names in a clean table showing: Name, Compound Number, Single Digit ({target_number}), and Meaning/Fit.
     """
     
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            tools=[calculate_chaldean_number],
-            temperature=0.7,
-        )
-    )
-    return response.text
+    # Try primary model first, then fallback models if one is overloaded
+    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3-flash"]
+    
+    for model_name in models_to_try:
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        tools=[calculate_chaldean_number],
+                        temperature=0.7,
+                    )
+                )
+                return response.text
+            except ServerError:
+                time.sleep(2)  # Wait 2 seconds before retrying
+                continue
+            except Exception:
+                break  # Move to next model if model name is unsupported
+                
+    return "⚠️ Google's AI servers are currently experiencing heavy traffic. Please click the button again in a few seconds."
