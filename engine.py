@@ -48,7 +48,7 @@ def generate_verified_names(category: str, keywords: str, context: str, target_n
     """
     
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=prompt,
         config=types.GenerateContentConfig(
             tools=[calculate_chaldean_number],
